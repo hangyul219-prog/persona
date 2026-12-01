@@ -5639,7 +5639,7 @@ function wizDraw() {
 
 Object.assign(A, {
   wizOpen: () => { WIZ.open = true; WIZ.step = Math.max(0, WSTEPS.findIndex(s => !wizCheck(C())[s.k])); wizDraw(); },
-  wizClose: () => { WIZ.open = false; wizDraw(); toast('도우미는 언제든 상단 🧭 버튼으로 다시 열 수 있어요'); },
+  wizClose: () => { WIZ.open = false; wizDraw(); toast('도우미는 언제든 상단 🧭 버튼(플레이 화면에서는 MENU 안)으로 다시 열 수 있어요'); },
   wizGo: e => { WIZ.step = +e.dataset.v; wizDraw(); document.querySelector('.wz-body')?.scrollTo(0, 0); },
   wizNext: () => { WIZ.step = Math.min(WSTEPS.length - 1, WIZ.step + 1); wizDraw(); document.querySelector('.wz-body')?.scrollTo(0, 0); },
   wizPrev: () => { WIZ.step = Math.max(0, WIZ.step - 1); wizDraw(); document.querySelector('.wz-body')?.scrollTo(0, 0); },
@@ -15553,7 +15553,6 @@ html.vs-gf .vs-btn{position:fixed;right:22px;top:12px;z-index:49;display:flex;al
 html.vs-gf .vs-btn small{font:italic 800 10px/1 sans-serif;letter-spacing:.2em;opacity:.8}
 html[data-theme="p3"].vs-gf .vs-btn{color:#bfe8ff}html[data-theme="p4"].vs-gf .vs-btn{color:#ffd400}
 html.vs-gf .vs-btn:hover{filter:brightness(1.3)}
-html.vs-gf.vs-top .vs-btn{top:72px}
 html.vs-gf body.playv .vx-reg{display:none!important}
 html.vs-gf.vs-top header.top{background:rgba(0,0,0,.88)!important;backdrop-filter:blur(6px)}
 </style><script id="vs-gf-js">/* ================= game feel (Persona sheet): in 플레이 view the top tool bar becomes an Esc drop-down */
@@ -15563,17 +15562,19 @@ html.vs-gf.vs-top header.top{background:rgba(0,0,0,.88)!important;backdrop-filte
 (()=>{
 const ON=()=>{try{return localStorage.getItem('vp.gfs')!=='0'}catch(e){return true}};
 const typing=t=>t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-const busy=()=>{try{return (typeof M!=='undefined'&&M.open)||(typeof DV!=='undefined'&&DV.open)||(typeof CHAT!=='undefined'&&CHAT.open)||(typeof TOUR!=='undefined'&&TOUR.on)||
-  !!document.querySelector('#vr,.gate,#wizroot,.modal-bg.on,.modal.on,.vp11-ov')}catch(e){return true}};
+const busy=()=>{try{return (typeof M!=='undefined'&&M.open)||(typeof DV!=='undefined'&&DV.open)||(typeof CHAT!=='undefined'&&CHAT.open)||(typeof TOUR!=='undefined'&&TOUR.on)||(typeof R!=='undefined'&&R.open)||
+  !!document.querySelector('#vr,.gate,#wizroot,.modal-bg.on,.modal.on,.vp11-ov,#gx-guide')}catch(e){return true}};
 const h=document.documentElement,play=()=>document.body.classList.contains('playv');
 const view=v=>[...document.querySelectorAll('[data-a=view]')].find(b=>b.dataset.v===v&&b.getClientRects().length)?.click();
 addEventListener('keydown',e=>{if(e.isComposing||!ON()||!play()&&e.key!=='e'&&e.key!=='E'&&e.key!=='ㄷ')return;
-  if(typing(e.target)||busy()||document.getElementById('vt')?.offsetParent)return;
+  if(typing(e.target)||busy())return;
   if(e.key==='Escape'){h.classList.toggle('vs-top');e.preventDefault();e.stopImmediatePropagation()}
   else if((e.key==='e'||e.key==='E'||e.key==='ㄷ')&&!e.ctrlKey&&!e.altKey&&!e.metaKey){view(play()?'edit':'play');e.preventDefault()}},true);
 // a click anywhere below the dropped bar puts it away again
 addEventListener('pointerdown',e=>{if(h.classList.contains('vs-top')&&!e.target.closest('header.top,.vs-btn'))h.classList.remove('vs-top')},true);
-setInterval(()=>{const on=ON()&&play()&&!!document.querySelector('header.top');h.classList.toggle('vs-gf',on);if(!on)h.classList.remove('vs-top');
+setInterval(()=>{const on=ON()&&play()&&innerWidth>=900&&!!document.querySelector('header.top'),tour=typeof TOUR!=='undefined'&&TOUR.on;h.classList.toggle('vs-gf',on);if(!on)h.classList.remove('vs-top');else if(tour)h.classList.add('vs-top');else if(busy())h.classList.remove('vs-top');
+  const mb=document.querySelector('.vs-btn'),hb=document.querySelector('header.top');if(mb&&hb)mb.style.top=h.classList.contains('vs-top')?hb.getBoundingClientRect().bottom+8+'px':'';// 6: the MENU mark stays below the dropped bar
+ 
   if(on&&!document.querySelector('.vs-btn')){const b=document.createElement('button');b.type='button';b.className='vs-btn noprint';b.innerHTML='<b>MENU</b><small>ESC</small>';b.onclick=()=>h.classList.toggle('vs-top');document.body.append(b)}},400);
 })();
 /* ================= end game feel (sheet) */
