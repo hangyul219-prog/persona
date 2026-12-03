@@ -9528,19 +9528,15 @@ Object.assign(A, {plBattleTest: e => { closeModal(); plPlayBattle({id: uid(), th
      if(!Object.keys(patch).length)continue;
      // Do not reset a late joiner's HP, buffs, ailments or scars. Do not overwrite their
      // whole Firebase character record while other players may be resolving attacks.
-     c.updated=Math.max(Date.now(),(+c.updated||0)+1);patch.updated=c.updated;
+     c.updated=Math.max(Date.now(),(+c.updated||0)+1);
      dirty=true;
-     if(FB.ref&&FB.db){
-       if(c.room===S.settings.room)FB.ref.child('chars/'+c.id).update(patch).catch(e=>warn('room character',e));
-       FB.db.ref('velvet/users/'+fbKey(ME())+'/chars/'+c.id).update(patch).catch(e=>warn('user character',e));
-     }
    }
    if(dirty){
      saveLocal();
-     // The sheet uses render(); some installations do not define rerender().
+     // The sheet uses render()/safeRerender(); defer while typing.
      if(Date.now()-sync.lastUi>250){sync.lastUi=Date.now();
        if(isPlay()&&typeof plDirty==='function')plDirty('battle');
-       else if(typeof render==='function')render();
+       else if(typeof safeRerender==='function')safeRerender();else if(typeof render==='function')render();
      }
    }
  }
@@ -9738,7 +9734,7 @@ function hit(c,who,e){
   const o=damageFor({single:!!e.single,width:w,power:e.source?.power,critical:e.criticalDamage,tough:hp(obj,p,who)>0?baseTough:0,aff,elem,radial,count:e.area?.count,ignoreTough:e.area?.ignoreTough,raku:number((e.targetBuffs||obj.buffs)?.['라쿠카쟈'])>0,rakunda:number((e.targetBuffs||obj.buffs)?.['라쿤다'])>0,frozen:elem==='물리'&&obj.ailment==='동결',tilt});
   const info=damageInfo({single:!!e.single,width:w,power:e.source?.power,critical:e.criticalDamage,tough:hp(obj,p,who)>0?baseTough:0,aff,elem,radial,count:e.area?.count,ignoreTough:e.area?.ignoreTough,raku:number((e.targetBuffs||obj.buffs)?.['라쿠카쟈'])>0,rakunda:number((e.targetBuffs||obj.buffs)?.['라쿤다'])>0,frozen:elem==='물리'&&obj.ailment==='동결',tilt},e,rawAff);
   const before=Math.max(0,hp(obj,p,who)),beforeParts=ps.map(p=>hp(obj,p,who)),actual=takeDamage(c,who,index,o.dmg,damageFor({single:!!e.single,width:w,power:e.source?.power,critical:e.criticalDamage,aff:o.aff,elem,radial,count:e.area?.count,rakunda:number((e.targetBuffs||obj.buffs)?.['라쿤다'])>0,frozen:elem==='물리'&&obj.ailment==='동결'}).dmg),brokenParts=[];
-  const splash=Math.min(Math.max(0,number(e.splash)),o.dmg),near=[index-1,index+1].find(i=>ps[i]);let splashActual=0;if(splash&&near!=null)splashActual=takeDamage(c,who,near,splash,splash);
+  const splash=Math.min(Math.max(0,number(e.splash)),o.dmg),near=[index-1,index+1].find(i=>ps[i]&&hp(obj,ps[i],who)>0)??[index-1,index+1].find(i=>ps[i]);let splashActual=0;if(splash&&near!=null)splashActual=takeDamage(c,who,near,splash,splash);
   brokenParts.push(...ps.map((p,i)=>beforeParts[i]>0&&hp(obj,p,who)<=0?i:null).filter(i=>i!=null));
   const ailApplied=applyAilment(obj,e,String(e.ail||''),(e.ailDice||[]).filter(v=>number(v)>=6).length,index);
   if(ailApplied&&e.ailResElem)obj.ailResElem=e.ailResElem;
@@ -9958,7 +9954,7 @@ async function applyPc(key,e,scope={root:live.ref,generation:live.generation}){
     if(!tx.committed)continue;if(!guard()||live.ref!==scope.root||live.generation!==scope.generation)return;
     await mirrorOwner(ref,id,key);
     if(!guard()||live.ref!==scope.root||live.generation!==scope.generation)return;const localNow=S.chars[id];if(localNow){const changed=JSON.stringify(localNow)!==JSON.stringify(localBefore);S.chars[id]=migrate(changed&&typeof merge3==='function'?mergeImpactEdits(localNow._vpApplied?.[key]?c:localBefore,localNow,c):c);if(changed&&JSON.stringify(S.chars[id])!==JSON.stringify(c))S.chars[id].updated=Math.max(Date.now(),number(c.updated),number(localNow.updated))+1;if(typeof SYNC!=='undefined'){SYNC.base[id]=JSON.parse(JSON.stringify(c));if(SYNC.serverPacked)SYNC.serverPacked[id]=payload.pk;}saveLocal();if(changed&&typeof FB.push==='function')FB.push(S.chars[id]);}
-    if(window.VELVET_PLAY&&typeof plDirty==='function'){PL.btM=null;plDirty('battle');}else if(typeof render==='function')render();
+    if(window.VELVET_PLAY&&typeof plDirty==='function'){PL.btM=null;plDirty('battle');}else if(typeof safeRerender==='function')safeRerender();else if(typeof render==='function')render();
     await saveResult(key,{...out,saved:true,mirror:true},scope);return;
   }
   throw Error('동시 수정 충돌로 전투 효과를 저장하지 못했어');
