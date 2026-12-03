@@ -3265,7 +3265,9 @@ function render() {
   if (key) { const el = $(`[data-b="${CSS.escape(key)}"]`) || document.getElementById(key); if (el && el !== document.activeElement) { el.focus({preventScroll: true}); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} } }
   scrollTo(0, sy);
 }
-let rT = null; const rerender = () => { cancelAnimationFrame(rT); rT = requestAnimationFrame(render); };
+let rT = null, _deferRender = false;
+const rerender = () => { cancelAnimationFrame(rT); rT = requestAnimationFrame(render); };
+function safeRerender() { const ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && !ae.readOnly && !ae.disabled) { if (!_deferRender) { _deferRender = true; ae.addEventListener('blur', () => setTimeout(() => { _deferRender = false; if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) rerender(); }, 120), { once: true }); } return; } rerender(); }
 const pips = (val, max, path, {min = 0, cap = 99, sm = false, act = 'pip'} = {}) => `<span class="pips ${sm ? 'sm' : ''}">${Array.from({length: max}, (_, i) => `<button class="pip ${i < val ? 'on' : ''} ${i + 1 > cap ? 'cap' : ''}" data-a="${act}" data-p="${path}" data-v="${i + 1}" data-min="${min}" title="${i + 1}d"></button>`).join('')}</span>`;
 const stepper = (path, val, {min = 0, max = 99, act = 'step'} = {}) => `<span class="step"><button data-a="${act}" data-p="${path}" data-d="-1" data-min="${min}" data-max="${max}">−</button><b>${val ?? 0}</b><button data-a="${act}" data-p="${path}" data-d="1" data-min="${min}" data-max="${max}">+</button></span>`;
 const silCls = c => 'sil ' + (/여|女|f|녀/i.test(c.info.gender || '') ? 'sil-f' : /남|男|m/i.test(c.info.gender || '') ? 'sil-m' : (parseInt(String(c.id).slice(-2), 36) % 2 ? 'sil-f' : 'sil-m'));
@@ -4024,7 +4026,7 @@ const FB = {status: 'off', msg: '', log: [], ref: null, uref: null, db: null, pe
       const old = S.remote[rc.id]; if (!old || (old.updated || 0) < (rc.updated || 0)) { S.remote[rc.id] = migrate(rc); changed = true; }
     }
     for (const id of Object.keys(S.remote)) if (!seen.has(id)) { delete S.remote[id]; changed = true; if (S.cur === id) S.cur = Object.keys(S.chars)[0]; }
-    if (changed) { saveLocal(); if (isRO() || ['party', 'gm'].includes(S.tab) || !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) rerender(); }
+    if (changed) { saveLocal(); if (isRO()) rerender(); else safeRerender(); }
   },
   flushPending() { const ks = Object.keys(this.pending); if (!ks.length) return; ks.forEach(k => { const rc = this.pending[k]; if (!S.chars[k] || (S.chars[k].updated || 0) < rc.updated) S.chars[k] = migrate(rc); }); this.pending = {}; rerender(); },
   push(c) {
@@ -5771,7 +5773,7 @@ Object.assign(FB, {
       const db = await this.init(); this.leave(true); S.settings.room = room; this.ref = db.ref('velvet/rooms/' + fbKey(room));
       const joinedRef=this.ref,active=()=>this.ref===joinedRef&&S.settings.room===room;const cr = this.ref.child('chars'), onRoom = snap => {if(!active())return; const rc = snap.val(); if (!rc || !rc.id || rc.owner === ME()) return; const old = S.remote[rc.id]; if (old && (old.updated || 0) >= (rc.updated || 0)) return;
         withNewest(rc, c => {if(!active())return; const o = S.remote[c.id]; if (o && (o.updated || 0) >= (c.updated || 0)) return; S.remote[c.id] = c; saveLocal();
-          if (isRO() || ['party', 'gm'].includes(S.tab) || !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) rerender(); }); };
+          if (isRO()) rerender(); else safeRerender(); }); };
       cr.on('child_added', onRoom); cr.on('child_changed', onRoom);
       cr.on('child_removed', snap => {if(!active())return; const id = snap.key; if (S.remote[id]) { delete S.remote[id]; if (S.cur === id) S.cur = Object.keys(S.chars)[0]; saveLocal(); rerender(); } });
       Object.keys(SYNC.lastZ).forEach(k => k[0] === 'r' && delete SYNC.lastZ[k]);
@@ -5977,14 +5979,35 @@ function chatDraw(scroll) {
   const calR = [G.ic.web[0], G.ic.line[1], G.ic.web[2], G.ic.line[3]];
   const calIc = curApp ? '' : `<button class="ph-ic ph-cal" data-a="phApp" data-v="cal" style="${pos(calR)}" title="캘린더"><span class="ph-cal-t"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><text x="12" y="18.6" text-anchor="middle" font-size="7.5" font-weight="900" fill="currentColor" font-family="sans-serif">${gDate().getDate()}</text></svg></span><span class="ph-cal-l">캘린더</span></button>`;
   const hot = curApp ? '' : calIc + Object.entries(G.ic).map(([k, r]) => `<button class="ph-ic" data-a="phApp" data-v="${k}" style="${pos(r)}" title="${{tel: '전화', sms: '문자', web: '인터넷', line: 'LINE', yt: 'YouTube'}[k]}">${k === 'line' && CHAT.unread ? `<span class="ph-badge">${CHAT.unread > 99 ? '99+' : CHAT.unread}</span>` : ''}</button>`).join('');
-  root.innerHTML = `${peek ? `<button class="chat-fab noprint has" data-a="chatOpen" title="단톡방"><svg viewBox="0 0 24 24" width="26" height="26"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="n">${CHAT.unread || ''}</span></button>` : '<div class="ph-back" data-a="chatClose"></div>'}<div class="phone ph-${th} ${peek ? 'peek' + (CHAT.peekIn ? ' peek-in' : '') : ''}" style="aspect-ratio:${G.ar};--phimg:var(--ui-phone_${th})" role="dialog" aria-label="스마트폰">
+  const phoneMarkup = `${peek ? `<button class="chat-fab noprint has" data-a="chatOpen" title="단톡방"><svg viewBox="0 0 24 24" width="26" height="26"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="n">${CHAT.unread || ''}</span></button>` : '<div class="ph-back" data-a="chatClose"></div>'}<div class="phone ph-${th} ${peek ? 'peek' + (CHAT.peekIn ? ' peek-in' : '') : ''}" style="aspect-ratio:${G.ar};--phimg:var(--ui-phone_${th})" role="dialog" aria-label="스마트폰">
     <div class="ph-screen ${curApp ? 'app' : ''}" style="${pos(G.scr)}">${app}${CHAT.banner ? phNotiHTML() : ''}</div>${hot}<button class="ph-close" data-a="chatClose" title="닫기">✕</button></div>`;
+  let reusedPhone = false, keptInputAlive = false;
+  const mountedPhone = CHAT.open && !peek ? root.querySelector('.phone:not(.peek)') : null;
+  if (mountedPhone && mountedPhone.classList.contains('ph-' + th)) {
+    const next = document.createElement('template'); next.innerHTML = phoneMarkup;
+    const nextScreen = next.content.querySelector('.phone .ph-screen');
+    const screen = mountedPhone.querySelector('.ph-screen');
+    const syncNoti = () => { const oN = screen?.querySelector(':scope > .ph-noti'), nN = nextScreen?.querySelector(':scope > .ph-noti'); if (nN) { if (oN) { if (oN.outerHTML !== nN.outerHTML) oN.replaceWith(nN.cloneNode(true)); } else screen.appendChild(nN.cloneNode(true)); } else oN?.remove(); };
+    if (curApp === 'line' && screen?.querySelector('.chat.ch-' + th + ':not(.vdm)') && screen.querySelector('#chatIn') && !!screen.querySelector('#chatNpcName') === !!CHAT.asNpc) {
+      const oG = screen.querySelector('.chat-h .grow'), nG = nextScreen?.querySelector('.chat-h .grow'); if (oG && nG && oG.innerHTML !== nG.innerHTML) oG.innerHTML = nG.innerHTML;
+      const oB = screen.querySelector('.chat-body'), nB = nextScreen?.querySelector('.chat-body'); if (oB && nB && oB.innerHTML !== nB.innerHTML) oB.innerHTML = nB.innerHTML;
+      syncNoti(); reusedPhone = true; keptInputAlive = true;
+    } else if (curApp === 'dmroom' && screen?.querySelector('.vdm-room') && screen.querySelector('#dmIn') && screen.querySelector('.vdm-room')?.dataset?.k === nextScreen?.querySelector('.vdm-room')?.dataset?.k) {
+      const oH = screen.querySelector('.vdm-room .chat-h'), nH = nextScreen?.querySelector('.vdm-room .chat-h'); if (oH && nH && oH.innerHTML !== nH.innerHTML) oH.innerHTML = nH.innerHTML;
+      const oB = screen.querySelector('.vdm-room .chat-body'), nB = nextScreen?.querySelector('.vdm-room .chat-body'); if (oB && nB && oB.innerHTML !== nB.innerHTML) oB.innerHTML = nB.innerHTML;
+      syncNoti(); reusedPhone = true; keptInputAlive = true;
+    } else if (curApp === 'tl' && screen?.querySelector('.nyangstar') && nextScreen?.querySelector('.nyangstar') && ae && screen.contains(ae) && ['tlIn', 'tlRep', 'tlNpc', 'tlFind'].includes(ae.id)) {
+      if (ae.id === 'tlRep') { const oR = screen.querySelector('.tl-reps'), nR = nextScreen.querySelector('.tl-reps'); if (oR && nR && oR.innerHTML !== nR.innerHTML) oR.innerHTML = nR.innerHTML; }
+      syncNoti(); reusedPhone = true; keptInputAlive = true;
+    }
+  }
+  if (!reusedPhone) root.innerHTML = phoneMarkup;
   CHAT.peekIn = false;
   const nb = root.querySelector('.chat-body');
   if (nb) { if (scroll || atBottom) nb.scrollTop = nb.scrollHeight; else nb.scrollTop = sy; }
-  if (typing) { const i = $('#chatIn'); i.focus(); try { i.setSelectionRange(ss, ss); } catch (e) {} }
+  if (typing && !keptInputAlive) { const i = $('#chatIn'); if (i) { i.focus(); try { i.setSelectionRange(ss, ss); } catch (e) {} } }
   const pb = root.querySelector('.pa-body'); if (pb && paScroll != null) pb.scrollTop = paScroll;
-  if (inPh) { const el = root.querySelector(inPh); if (el) { el.focus({preventScroll: true}); try { el.setSelectionRange(pss, pse); } catch (e) {} } }
+  if (inPh && !keptInputAlive) { const el = root.querySelector(inPh); if (el) { el.focus({preventScroll: true}); try { el.setSelectionRange(pss, pse); } catch (e) {} } }
 }
 Object.assign(A, {
   chatOpen: () => { const wasPeek = CHAT.peek; CHAT.peek = false; if (!wasPeek) CHAT.app = ''; chatToggle(true); },
@@ -6001,7 +6024,7 @@ Object.assign(A, {
 });
 ['phNoti', 'chatOpen', 'chatClose', 'chatSend', 'chatNpc', 'chatShareRoll', 'phHome', 'phApp'].forEach(k => RO_OK.add(k));
 document.addEventListener('keydown', ev => {
-  if (ev.target && ev.target.id === 'chatIn' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); A.chatSend(); }
+  if (ev.target && ev.target.id === 'chatIn' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); A.chatSend(); }
   if (ev.key === 'Escape' && CHAT.open && document.activeElement?.id !== 'chatIn' && !document.getElementById('vr')) chatToggle(false);
 });
 document.addEventListener('input', ev => {
@@ -7964,7 +7987,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'tlRep') { TL.rep = t.value; t.style.height = ''; t.style.height = Math.min(90, t.scrollHeight) + 'px'; }
   if (t.id === 'tlFind') { TL.find = t.value; const q = t.value.trim().toLowerCase(); document.querySelectorAll('#chatroot .tl-body .tl-post').forEach(a => { a.hidden = !!q && !(a.dataset.s || '').includes(q); }); }
 });
-document.addEventListener('keydown', ev => { if (ev.target && ev.target.id === 'tlRep' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); A.tlRepSend(); } });
+document.addEventListener('keydown', ev => { if (ev.target && ev.target.id === 'tlRep' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); A.tlRepSend(); } });
 { const _r = render; render = function () { _r(); try { tlBind(); } catch (e) { console.warn(e); } }; }
 { const _j = FB.join.bind(FB); FB.join = async function (...a) { const r = await _j(...a); TL.room = null; tlBind(); chatDraw(); return r; }; }
 /* 시계·“N분 전”이 멈춰 보이지 않게: 폰 홈/NyangStar을 보고 있고 입력 중이 아닐 때만 30초마다 다시 그림 */
@@ -8136,7 +8159,7 @@ function plShell() {
         <p class="pl-note" id="tkHint"></p></div></section></main>
     <div class="pl-mini" id="plMini"></div><div class="pl-rollpop" id="plRP"></div></div>`;
   $('#app')._h = null; PL.dirty.add('all');
-  const t = $('#tkTxt'); t.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); A.plTalkSend(); } });
+  const t = $('#tkTxt'); t.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); A.plTalkSend(); } });
   $('#tkSp').addEventListener('change', () => { PL.ui.sp = $('#tkSp').value; plSaveUI(); plTalkBar(true); });
   $('#tkEx').addEventListener('change', () => { PL.ui.ex = +$('#tkEx').value; plSaveUI(); });
   plRelPanBind();
@@ -9204,7 +9227,7 @@ function plOocEl() {
     el.innerHTML = `<button class="oc-tab" data-a="plOocToggle" title="잡담 (캐릭터 밖 대화)"><span>잡담</span><i class="oc-bd" id="ocBadge"></i></button><div class="oc-hd"><b>잡담</b><small>캐릭터 밖 대화 · 방 전체</small><span class="sp"></span><span id="ocTools"></span><button class="oc-x" data-a="plOocToggle" title="닫기">✕</button></div><div class="oc-list" id="ocList"></div>
       <div class="oc-in"><input id="ocTxt" maxlength="300" placeholder="잡담 입력 후 Enter" autocomplete="off"><button class="pl-btn sm red" data-a="plOocSend"><span>보내기</span></button></div>`;
     host.appendChild(el);
-    $('#ocTxt').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); A.plOocSend(); } });
+    $('#ocTxt').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); A.plOocSend(); } });
   }
   return el;
 }
@@ -10364,7 +10387,7 @@ window.__VPImpactV3={bind,applyOne,hitForChar,hitForShadow,acceptResult,adjustAw
    const r=root;const notices=root.child('play/systemNotices').orderByChild('at').limitToLast(60),noticeFn=snap=>{if(root!==r)return;for(const [k,n] of Object.entries(snap.val()||{})){if(seen.has(k))continue;seen.add(k);if(n?.at<joinedAt-1200||typeof n?.text!=='string')continue;showNotice(n.text);if(n.damage&&Number.isFinite(n.damage.amount)&&n.damage.amount>0&&n.damage.amount<1000000){const d=n.damage;window.__VP_showDamage?.({id:k,actorName:'GM 직접 반영',target:'v5:'+d.target,targetName:d.name,kind:'oreRawDamage'},{kind:'attack',dmg:d.amount,actual:d.amount,name:d.part||'직접 피해',saved:true});}if(play&&typeof plBtEvent==='function')plBtEvent(n.text,'turn');}if(seen.size>500)seen=new Set([...seen].slice(-250));};notices.on('value',noticeFn);listeners.push([notices,noticeFn]);
    if(play)listen('play/town/pointer',snap=>{const p=snap.val();if(root!==r||!p||p.t<joinedAt-1200||seen.has('map:'+p.id))return;seen.add('map:'+p.id);if(plIsGM()||PL.tab==='town')return;void revealTown(p,r).catch(e=>console.warn('타운맵 안내',e));});
    if(!play)listen('play/oreFlow',snap=>{if(root!==r)return;sheetFlow=snap.val();drawSheetFlow();});
-   listen('play/combat',snap=>{const b=snap.val();if(root!==r||!b)return;if(!play&&C()?.owner===ME()){if(window.__VelvetBattleState)window.__VelvetBattleState={...window.__VelvetBattleState,...b};requestAnimationFrame(()=>{if(root===r&&S.tab==='combat'&&typeof render==='function')render();});}});
+   listen('play/combat',snap=>{const b=snap.val();if(root!==r||!b)return;if(!play&&C()?.owner===ME()){if(window.__VelvetBattleState)window.__VelvetBattleState={...window.__VelvetBattleState,...b};requestAnimationFrame(()=>{if(root===r&&S.tab==='combat'&&typeof safeRerender==='function')safeRerender();});}});
  }
  const join=FB.join;FB.join=async function(){clear();const out=await join.apply(this,arguments);bind();return out;};const leave=FB.leave;FB.leave=function(){clear();return leave.apply(this,arguments);};if(FB.ref)bind();
 
@@ -11483,10 +11506,12 @@ safe(()=>document.querySelectorAll(ICON_SCOPE).forEach(iconize),'icons first pas
 let hpQueued=false;
 function hpTicks(){
   hpQueued=false;
+  const jobs=[];
   document.querySelectorAll('.hp').forEach(el=>{
-    const m=String(el.parentElement?.textContent||'').match(/(\d+)\s*\/\s*(\d+)/),mx=m?+m[2]:0;let n=mx>=2&&mx<=20?mx:10;if(n>Math.floor(el.clientWidth/6))n=1; // too narrow for the ticks to read
-    if(el.style.getPropertyValue('--hpn')!==String(n))el.style.setProperty('--hpn',String(n));
+    const m=String(el.parentElement?.textContent||'').match(/(\d+)\s*\/\s*(\d+)/),mx=m?+m[2]:0;
+    jobs.push([el,mx,el.clientWidth]);
   });
+  for(const [el,mx,cw] of jobs){let n=mx>=2&&mx<=20?mx:10;if(n>Math.floor(cw/6))n=1;if(el.style.getPropertyValue('--hpn')!==String(n))el.style.setProperty('--hpn',String(n));}
 }
 new MutationObserver(()=>{if(!hpQueued){hpQueued=true;requestAnimationFrame(()=>safe(hpTicks,'hp ticks'))}}).observe(document.body,{childList:true,subtree:true});
 safe(hpTicks,'hp ticks');safe(()=>{if(typeof rerender==='function')rerender()},'first render');
@@ -14356,7 +14381,7 @@ A.rApply=function(){const post=R.post,c=typeof C==='function'?C():null;if(post?.
    const foot=part
      ?`<footer class="chat-f"><span class="chat-who">${avatarOf(me(),k)}</span><textarea id="dmIn" rows="1" placeholder="${H(myName())}(으)로…" maxlength="500">${H(draft)}</textarea><button class="chat-send" data-a="dmSend" title="보내기 (Enter)">➤</button></footer>`
      :'<footer class="chat-f vdm-ro">GM 열람 중이야. 이 대화에는 보낼 수 없어.</footer>';
-   return `<div class="chat ch-${th} vdm vdm-room"><header class="chat-h"><button class="chat-x" data-a="dmList" title="채팅방 목록">‹</button><div class="grow"><b>${title}</b><small>${sub}</small></div>${part?'<button class="vdm-hb vdm-leave" data-a="dmLeave" title="이 1:1 채팅방 나가기">나가기</button>':''}</header><div class="chat-body">${rows||'<div class="chat-empty">아직 대화가 없어.<br>첫 메시지를 보내 봐!</div>'}</div>${foot}</div>`;
+   return `<div class="chat ch-${th} vdm vdm-room" data-k="${H(k)}"><header class="chat-h"><button class="chat-x" data-a="dmList" title="채팅방 목록">‹</button><div class="grow"><b>${title}</b><small>${sub}</small></div>${part?'<button class="vdm-hb vdm-leave" data-a="dmLeave" title="이 1:1 채팅방 나가기">나가기</button>':''}</header><div class="chat-body">${rows||'<div class="chat-empty">아직 대화가 없어.<br>첫 메시지를 보내 봐!</div>'}</div>${foot}</div>`;
  }
  // search filters the rows in place so typing (and Korean IME composition) is never interrupted by a redraw
  function applySearch(){
@@ -14389,7 +14414,7 @@ A.rApply=function(){const post=R.post,c=typeof C==='function'?C():null;if(post?.
      if(CHAT.open&&CHAT.app==='line'){const x=document.querySelector('#chatroot .chat-h .chat-x');if(x&&x.dataset.a==='phHome'){x.dataset.a='dmList';x.title='채팅 목록'}}
      if(CHAT.app==='dmlist')applySearch();
      DM.anim=false;
-     if(typing){const i=document.getElementById(typing);if(i){i.focus({preventScroll:true});try{i.setSelectionRange(ss,se)}catch(_){}}}
+     if(typing){const i=document.getElementById(typing);if(i&&i!==ae){i.focus({preventScroll:true});try{i.setSelectionRange(ss,se)}catch(_){}}}
      if(CHAT.app==='dmroom')markRead(DM.open);
    }catch(e){console.warn('dm draw',e)}
    return out;
@@ -14449,7 +14474,7 @@ A.rApply=function(){const post=R.post,c=typeof C==='function'?C():null;if(post?.
  });
  ['dmList','dmFilter','dmGroup','dmNew','dmOpen','dmStart','dmSend','dmLeave'].forEach(k=>{try{RO_OK.add(k)}catch(_){}});
  document.addEventListener('keydown',ev=>{
-   if(ev.target?.id==='dmIn'&&ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();send();return}
+   if(ev.target?.id==='dmIn'&&ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&ev.keyCode!==229){ev.preventDefault();send();return}
    const r=ev.target?.closest?.('#chatroot .vl-row,#chatroot .vdm-row');if(r&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();r.click()}
  });
  document.addEventListener('input',ev=>{if(ev.target?.id==='dmSearch'){DM.q=ev.target.value;applySearch();return}if(ev.target?.id!=='dmIn')return;DM.draft[DM.open]=ev.target.value;ev.target.style.height='auto';ev.target.style.height=Math.min(110,ev.target.scrollHeight)+'px'});
@@ -15395,7 +15420,7 @@ document.addEventListener('dblclick',ev=>{const img=ev.target.closest?.('#chatro
   const post=img.closest('.tl-post'),like=post?.querySelector('.tl-like');if(like&&!like.classList.contains('on'))like.click();
   const h=document.createElement('i');h.className='vph-burst';(root().querySelector(`.tl-post[data-s="${CSS.escape(post?.dataset.s||'')}"] .tl-img`)||img).append(h);setTimeout(()=>h.remove(),950)},true);
 
-new MutationObserver(()=>{if(!busy)queueMicrotask(()=>paint())}).observe(document.body,{childList:true,subtree:true});
+{let pRaf=0;new MutationObserver(()=>{if(!busy&&!pRaf)pRaf=requestAnimationFrame(()=>{pRaf=0;if(!busy)paint()})}).observe(document.body,{childList:true,subtree:true});}
 window.__VP_phone={E,paint,bind};
 })();
 /* No system emoji anywhere: every emoji in the tool's text becomes a drawn icon (<i class="vpi vpe vpi-…">, masks coloured
@@ -15437,7 +15462,7 @@ new MutationObserver(list=>{for(const m of list){
   if(m.type==='characterData')Q.add(m.target);
   else if(m.type==='attributes')Q.add(m.target);
   else for(const a of m.addedNodes)Q.add(a)}
-  if(Q.size&&!queued){queued=true;queueMicrotask(flush)}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTR});
+  if(Q.size&&!queued){queued=true;requestAnimationFrame(flush)}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTR});
 // the browser's own dialogs can't show icons
 for(const f of['alert','confirm','prompt']){const o=window[f];if(typeof o==='function')window[f]=function(msg,...r){return o.call(this,typeof msg==='string'?strip(msg):msg,...r)}}
 const go=()=>{try{scan(document.body);flush()}catch(e){}};
